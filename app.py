@@ -26,6 +26,7 @@ from database_and_scraper import (
     DB_PATH,
     FONTES,
     FUSO_LISBOA,
+    ultimo_horario_recolha,
     ORDEM_CATEGORIAS,
     actualizar_base_dados,
     contar_por_fonte,
@@ -48,7 +49,9 @@ st.set_page_config(
 )
 
 NOTICIAS_POR_PAGINA = 20
-ATUALIZAR_AUTOMATICAMENTE_CADA_HORAS = 6
+# A recolha é feita pelo GitHub às horas de HORAS_RECOLHA. Se, passada esta margem, ainda não tiver chegado,
+# a própria aplicação recolhe as notícias na primeira visita.
+MARGEM_RECOLHA_GITHUB = timedelta(minutes=50)
 
 OPCOES_PERIODO = {
     "Todo o período": None,
@@ -682,19 +685,23 @@ def preencher_imagens_em_segundo_plano() -> bool:
     return True
 
 
-def base_desatualizada() -> bool:
+def base_desatualizada() -> Optional[str]:
+    """Devolve a hora da recolha prevista que falta fazer (ou None se a base está em dia)."""
+    previsto = ultimo_horario_recolha()
+    if datetime.now(timezone.utc) < previsto.astimezone(timezone.utc) + MARGEM_RECOLHA_GITHUB:
+        previsto = ultimo_horario_recolha(previsto - timedelta(minutes=1))
     ultima = para_hora_local(obter_meta("ultima_actualizacao", DB_PATH))
-    if ultima is None:
-        return True
-    return datetime.now(timezone.utc) - ultima.astimezone(timezone.utc) > timedelta(hours=ATUALIZAR_AUTOMATICAMENTE_CADA_HORAS)
+    if ultima is None or ultima < previsto:
+        return previsto.isoformat()
+    return None
 
 
 @st.cache_resource(
-    ttl=ATUALIZAR_AUTOMATICAMENTE_CADA_HORAS * 3600,
+    ttl=24 * 3600,
     show_spinner="A recolher as notícias mais recentes das fontes. A primeira carga pode demorar cerca de um minuto.",
 )
-def atualizacao_automatica() -> dict:
-    """Corre no máximo uma vez por intervalo e por servidor, mesmo com vários utilizadores."""
+def atualizacao_automatica(horario: str) -> dict:
+    """Corre no máximo uma vez por horário de recolha e por servidor, mesmo com vários utilizadores."""
     try:
         return actualizar_base_dados(DB_PATH)
     except Exception as exc:  # a aplicação nunca deve falhar por causa da recolha
@@ -941,7 +948,7 @@ def desenhar_cabecalho() -> None:
     with st.container(key="hub_cab", horizontal=True, vertical_alignment="center", gap="small"):
         st.markdown(f'<h1 class="hub-titulo">{logo_html()}<span>Hub de Inovação</span></h1>', unsafe_allow_html=True,
                     width="content")
-        st.text_input("Pesquisar", key="f_pesquisa", placeholder="🔎 Pesquisar notícias (ex.: 5G, satélite)",
+        st.text_input("Pesquisar", key="f_pesquisa", placeholder="🔎 Pesquisar notícias (ex.: 5G, operador, satélite)",
                       label_visibility="collapsed", width="stretch")
         ultima = para_hora_local(obter_meta("ultima_actualizacao", DB_PATH))
         if ultima:
@@ -1018,8 +1025,9 @@ def desenhar_barra_lateral() -> dict:
 def main() -> None:
     st.markdown(ESTILO, unsafe_allow_html=True)
     preparar_base_dados()
-    if base_desatualizada():
-        atualizacao_automatica()
+    em_falta = base_desatualizada()
+    if em_falta:
+        atualizacao_automatica(em_falta)
     preencher_imagens_em_segundo_plano()
 
     if st.session_state.pop("subir_ao_topo", False):

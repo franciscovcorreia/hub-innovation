@@ -1,9 +1,14 @@
 name: Recolha de notícias
 
 on:
+  # Recolha às 12:00, 18:00 e 00:00 de Lisboa (a partir do meio-dia, de 6 em 6 horas, sem a das 06:00).
+  # O GitHub só aceita horas UTC: a primeira linha serve para a hora de inverno (Lisboa = UTC),
+  # a segunda para a hora de verão (Lisboa = UTC+1). O passo «Confirmar o horário» deixa correr só a que corresponde.
+  # O minuto 7 evita a hora certa, em que o GitHub tem mais atrasos.
   schedule:
-    - cron: "17 */6 * * *"   # de 6 em 6 horas (hora UTC)
-  workflow_dispatch:          # também pode ser corrida à mão no separador Actions
+    - cron: "7 12,18,0 * * *"    # hora de inverno
+    - cron: "7 11,17,23 * * *"   # hora de verão
+  workflow_dispatch:              # também pode ser corrida à mão no separador Actions
 
 permissions:
   contents: write
@@ -17,20 +22,37 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Confirmar o horário (inverno ou verão)
+        id: horario
+        env:
+          AGENDA: ${{ github.event.schedule }}
+        run: |
+          desvio=$(TZ=Europe/Lisbon date +%z)
+          correr=sim
+          if [ "$AGENDA" = "7 12,18,0 * * *" ] && [ "$desvio" != "+0000" ]; then correr=nao; fi
+          if [ "$AGENDA" = "7 11,17,23 * * *" ] && [ "$desvio" != "+0100" ]; then correr=nao; fi
+          echo "Hora de Lisboa: $(TZ=Europe/Lisbon date '+%d/%m %H:%M') (UTC$desvio). Recolher: $correr"
+          echo "correr=$correr" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v5
+        if: steps.horario.outputs.correr == 'sim'
 
       - uses: actions/setup-python@v6
+        if: steps.horario.outputs.correr == 'sim'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Instalar dependências
+        if: steps.horario.outputs.correr == 'sim'
         run: pip install -r requirements.txt
 
       - name: Recolher notícias
+        if: steps.horario.outputs.correr == 'sim'
         run: python database_and_scraper.py
 
       - name: Fechar a base de dados (sem ficheiros temporários)
+        if: steps.horario.outputs.correr == 'sim'
         run: |
           python - <<'PY'
           import sqlite3
@@ -41,6 +63,7 @@ jobs:
           rm -f noticias_hub.db-wal noticias_hub.db-shm
 
       - name: Guardar no repositório (só se mudou)
+        if: steps.horario.outputs.correr == 'sim'
         run: |
           git config user.name "hub-recolha"
           git config user.email "hub-recolha@users.noreply.github.com"
