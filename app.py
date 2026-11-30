@@ -246,11 +246,28 @@ ESTILO = """
 .st-key-hub_cab .hub-titulo { margin: 0; white-space: nowrap; }
 .st-key-hub_cab [data-testid="stTextInput"] input { border-radius: 10px; padding: .6rem .9rem; }
 .hub-estado { font-size: .8rem; color: rgba(49,51,63,.62); white-space: nowrap; }
-.st-key-hub_cab { flex-wrap: wrap; row-gap: .5rem; }
-.st-key-hub_cab > [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) { flex: 1 1 13rem; min-width: 13rem; }
-@media (max-width: 640px) {
-  .st-key-hub_cab > [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) { order: 3; flex-basis: 100%; }
-  .st-key-hub_cab_dir { margin-left: auto; }
+.st-key-hub_cab { flex-wrap: wrap; row-gap: .6rem; container-type: inline-size; container-name: hubcab; }
+.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; }
+.st-key-hub_cab_dir { flex-wrap: nowrap; }
+.st-key-hub_cab .hub-titulo { width: max-content; max-width: 100%; }
+.st-key-hub_cab_dir [data-testid="stMarkdown"], .st-key-hub_cab_dir [data-testid="stMarkdownContainer"] { height: auto !important; margin: 0 !important; }
+.st-key-hub_cab_dir .hub-estado { line-height: 1.3; margin: 0; }
+/* O grupo da direita (hora e botão) é envolvido pelo Streamlit num stLayoutWrapper: é esse o elemento que se posiciona */
+.st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { margin-left: auto; }
+/* Largura média (portáteis com a barra lateral aberta): a hora passa para baixo do botão, a pesquisa ganha espaço */
+@container hubcab (max-width: 980px) {
+  .st-key-hub_cab_dir { flex-direction: column-reverse; align-items: flex-end !important; gap: .2rem !important; }
+  .st-key-hub_cab_dir .hub-estado { font-size: .74rem; }
+}
+/* Largura reduzida (portáteis pequenos, tablets): título e botão na primeira linha, pesquisa na segunda */
+@container hubcab (max-width: 820px) {
+  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; }
+  .st-key-hub_cab_dir { flex-direction: row; align-items: center !important; gap: .6rem !important; }
+}
+/* Telemóveis: título, depois a pesquisa, depois a hora (à esquerda) e o botão (à direita) */
+@container hubcab (max-width: 600px) {
+  .st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { order: 3; flex-basis: 100%; margin-left: 0; }
+  .st-key-hub_cab_dir { width: 100% !important; justify-content: space-between !important; }
 }
 .est-final { height: .6rem; }
 .rodape-nota { font-size: .75rem; color: #6b7280; line-height: 1.5; margin-top: 1.6rem; }
@@ -718,7 +735,8 @@ CALENDARIO_CSS = """
 .cal-grelha { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
 .cal-sem { font-size: .72rem; opacity: .6; padding: .15rem 0; }
 .cal-dia { border: 0; background: none; color: inherit; font: inherit; padding: .32rem 0; cursor: pointer; border-radius: 0; }
-.cal-dia:hover:not(:disabled) { outline: 1px solid #0E7C9B; outline-offset: -1px; border-radius: 6px; }
+@media (hover: hover) { .cal-dia:hover:not(:disabled) { outline: 1px solid #0E7C9B; outline-offset: -1px; border-radius: 6px; } }
+.cal-dia:focus-visible { outline: 2px solid #0E7C9B; outline-offset: -2px; border-radius: 6px; }
 .cal-dia.fora { opacity: .35; }
 .cal-dia:disabled { opacity: .25; cursor: default; }
 .cal-dia.meio { background: rgba(14,124,155,.14); }
@@ -769,7 +787,7 @@ export default function (componente) {
       if (a && b && d > a && d < b) c.push('meio');
       h += '<button type="button" class="' + c.join(' ') + '" data-dia="' + iso(d) + '"' + (d > hoje ? ' disabled' : '') + '>' + d.getDate() + '</button>';
     }
-    h += '</div><div class="cal-nota">' + (pend ? 'Escolha agora o último dia.' : 'Clique no primeiro e no último dia.') + '</div>';
+    h += '</div><div class="cal-nota">' + (pend ? 'Escolha agora o último dia.' : 'Escolha o primeiro e o último dia.') + '</div>';
     raiz.innerHTML = h;
   };
   raiz.onclick = (e) => {
