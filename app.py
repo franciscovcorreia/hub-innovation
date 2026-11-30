@@ -87,7 +87,9 @@ MATIZ_CATEGORIA = {
 ESTILO = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap');
-.block-container { padding-top: .4rem !important; max-width: 1180px; }
+.block-container { padding-top: .4rem !important; padding-left: 2rem !important; padding-right: 2rem !important; max-width: none; }
+/* O cabeçalho ocupa toda a largura; o resto (categorias, notícias, paginação) mantém a largura de leitura de 1020 px, centrada */
+.block-container > [data-testid="stVerticalBlock"] > :not(:has(> .st-key-hub_cab)) { width: 100%; max-width: 1020px; margin-left: auto; margin-right: auto; }
 /* Cabeçalho do Streamlit transparente e sem ocupar espaço; só os botões (menu, barra lateral) ficam ativos */
 [data-testid="stHeader"] { background: transparent !important; pointer-events: none; }
 [data-testid="stHeader"] button { pointer-events: auto; }
@@ -247,27 +249,29 @@ ESTILO = """
 .st-key-hub_cab [data-testid="stTextInput"] input { border-radius: 10px; padding: .6rem .9rem; }
 .hub-estado { font-size: .8rem; color: rgba(49,51,63,.62); white-space: nowrap; }
 .st-key-hub_cab { flex-wrap: wrap; row-gap: .6rem; container-type: inline-size; container-name: hubcab; }
-.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; }
+.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; }
 .st-key-hub_cab_dir { flex-wrap: nowrap; }
 .st-key-hub_cab .hub-titulo { width: max-content; max-width: 100%; }
+/* Ícone de ligação que o Streamlit junta aos títulos: ocupa espaço entre o título e a pesquisa */
+.st-key-hub_cab .hub-titulo [data-testid="stHeaderActionElements"] { display: none !important; }
 .st-key-hub_cab_dir [data-testid="stMarkdown"], .st-key-hub_cab_dir [data-testid="stMarkdownContainer"] { height: auto !important; margin: 0 !important; }
 .st-key-hub_cab_dir .hub-estado { line-height: 1.3; margin: 0; }
 /* O grupo da direita (hora e botão) é envolvido pelo Streamlit num stLayoutWrapper: é esse o elemento que se posiciona */
 .st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { margin-left: auto; }
 /* Largura média (portáteis com a barra lateral aberta): a hora passa para baixo do botão, a pesquisa ganha espaço */
-@container hubcab (max-width: 980px) {
+@container hubcab (max-width: 1120px) {
   .st-key-hub_cab_dir { flex-direction: column-reverse; align-items: flex-end !important; gap: .2rem !important; }
   .st-key-hub_cab_dir .hub-estado { font-size: .74rem; }
 }
 /* Largura reduzida (portáteis pequenos, tablets): título e botão na primeira linha, pesquisa na segunda */
-@container hubcab (max-width: 820px) {
-  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; }
-  .st-key-hub_cab_dir { flex-direction: row; align-items: center !important; gap: .6rem !important; }
+@container hubcab (max-width: 880px) {
+  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; max-width: none; }
 }
 /* Telemóveis: título, depois a pesquisa, depois a hora (à esquerda) e o botão (à direita) */
-@container hubcab (max-width: 600px) {
+@container hubcab (max-width: 760px) {
   .st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { order: 3; flex-basis: 100%; margin-left: 0; }
-  .st-key-hub_cab_dir { width: 100% !important; justify-content: space-between !important; }
+  .st-key-hub_cab_dir { width: 100% !important; flex-direction: row; align-items: center !important;
+                        justify-content: space-between !important; gap: .6rem !important; }
 }
 .est-final { height: .6rem; }
 .rodape-nota { font-size: .75rem; color: #6b7280; line-height: 1.5; margin-top: 1.6rem; }
@@ -858,44 +862,14 @@ def desenhar_calendario() -> tuple:
 # ---------------------------------------------------------------------------
 
 
-TUDO = "Tudo"
-
-
-def _ajustar_categorias() -> None:
-    """«Tudo» e as categorias excluem-se: escolher «Tudo» limpa as outras; escolher uma categoria retira «Tudo»."""
-    atual = list(st.session_state.get("f_categorias") or [])
-    anterior = st.session_state.get("_cat_anterior", [TUDO])
-    if not atual or (TUDO in atual and TUDO not in anterior):
-        atual = [TUDO]
-    elif TUDO in atual and len(atual) > 1:
-        atual = [c for c in atual if c != TUDO]
-    st.session_state["f_categorias"] = atual
-    st.session_state["_cat_anterior"] = atual
-
-
-def desenhar_filtro_categorias(filtros: dict) -> tuple:
-    """Todas as categorias como etiquetas selecionáveis (uma ou várias). O número de cada uma respeita a pesquisa e o período."""
+def desenhar_filtro_categorias() -> tuple:
+    """Todas as categorias como etiquetas selecionáveis (uma ou várias). Devolve as escolhidas."""
     existentes = [c["categoria"] for c in listar_categorias(DB_PATH)]
-    todas = list(dict.fromkeys(ORDEM_FILTRO_TOPO + list(ORDEM_CATEGORIAS) + existentes))
-    try:
-        no_periodo = procurar_noticias(filtros["texto"], (), filtros["periodo"], filtros["datas"], filtros["ordem"],
-                                       versao=str(obter_meta("ultima_actualizacao", DB_PATH)))
-    except Exception:
-        no_periodo = []
-    contagem: dict[str, int] = {}
-    for n in no_periodo:
-        for nome in set(t for t in (n.get("topicos") or "").split("|") if t) or {n.get("categoria") or "Outras"}:
-            contagem[nome] = contagem.get(nome, 0) + 1
-    total = len(no_periodo)
-    opcoes = [TUDO] + todas
+    opcoes = list(dict.fromkeys(ORDEM_FILTRO_TOPO + list(ORDEM_CATEGORIAS) + existentes))
     # Se uma categoria deixar de existir, a escolha anterior é descartada.
-    escolha = [c for c in (st.session_state.get("f_categorias") or []) if c in opcoes] or [TUDO]
-    st.session_state["f_categorias"] = escolha
-    st.session_state.setdefault("_cat_anterior", escolha)
-    rotulo = lambda c: f"{c} · {total if c == TUDO else contagem.get(c, 0)}"
-    escolhidas = st.pills("Categorias", opcoes, selection_mode="multi", key="f_categorias", format_func=rotulo,
-                          label_visibility="collapsed", on_change=_ajustar_categorias)
-    return tuple(c for c in (escolhidas or ()) if c != TUDO)
+    st.session_state["f_categorias"] = [c for c in (st.session_state.get("f_categorias") or []) if c in opcoes]
+    escolhidas = st.pills("Categorias", opcoes, selection_mode="multi", key="f_categorias", label_visibility="collapsed")
+    return tuple(escolhidas or ())
 
 
 def atualizar_agora() -> None:
@@ -907,6 +881,13 @@ def atualizar_agora() -> None:
     st.session_state["pagina"] = 1
 
 
+def texto_atualizado(ultima: datetime) -> str:
+    """Ex.: «Atualizado há 8 h (07:25)»; noutro dia: «Atualizado há 2 dias (28/11, 07:25)»."""
+    hora = f"{ultima:%H:%M}" if ultima.date() == datetime.now(FUSO_LISBOA).date() else f"{ultima:%d/%m}, {ultima:%H:%M}"
+    relativo = tempo_relativo(ultima)
+    return f"Atualizado {relativo} ({hora})" if relativo else f"Atualizado a {ultima:%d/%m/%Y} ({ultima:%H:%M})"
+
+
 def desenhar_cabecalho() -> None:
     """Logótipo e título à esquerda, pesquisa ao centro, estado e botão «Atualizar» à direita."""
     with st.container(key="hub_cab", horizontal=True, vertical_alignment="center", gap="small"):
@@ -916,8 +897,7 @@ def desenhar_cabecalho() -> None:
                       label_visibility="collapsed", width="stretch")
         ultima = para_hora_local(obter_meta("ultima_actualizacao", DB_PATH))
         if ultima:
-            relativo = tempo_relativo(ultima)
-            texto = f"Atualizado {relativo}" if relativo else f"Atualizado a {ultima:%d/%m/%Y}"
+            texto = texto_atualizado(ultima)
             estado = f'<div class="hub-estado" title="Última atualização: {ultima:%d/%m/%Y às %H:%M}">{texto}</div>'
         else:
             estado = '<div class="hub-estado">Ainda sem atualização</div>'
@@ -1001,7 +981,7 @@ def main() -> None:
         )
     desenhar_cabecalho()
     filtros = desenhar_barra_lateral()
-    categorias = desenhar_filtro_categorias(filtros)
+    categorias = desenhar_filtro_categorias()
 
     resultado = st.session_state.pop("resultado_atualizacao", None)
     if resultado:
