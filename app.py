@@ -14,7 +14,7 @@ import base64
 import html
 import re
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
@@ -54,6 +54,7 @@ OPCOES_PERIODO = {
     "Últimas 24 horas": timedelta(hours=24),
     "Últimos 7 dias": timedelta(days=7),
     "Últimos 30 dias": timedelta(days=30),
+    "Intervalo de datas": "intervalo",
 }
 OPCOES_ORDEM = {
     "Mais recentes": "recentes",
@@ -661,17 +662,53 @@ def atualizacao_automatica() -> dict:
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def procurar_noticias(texto: str, categorias: tuple, periodo: str, ordem: str, versao: str) -> list[dict]:
+def procurar_noticias(texto: str, categorias: tuple, periodo: str, datas: tuple, ordem: str, versao: str) -> list[dict]:
     """Todas as notícias que correspondem aos filtros. versao muda a cada atualização e renova a cache."""
     intervalo = OPCOES_PERIODO[periodo]
+    desde = ate = None
+    if intervalo == "intervalo":
+        desde, ate = limites_do_intervalo(datas)
+    elif intervalo:
+        desde = datetime.now(timezone.utc) - intervalo
     return listar_noticias(
         DB_PATH,
         limite=100_000,
         keyword=texto,
         categorias=list(categorias) or None,
-        desde=(datetime.now(timezone.utc) - intervalo) if intervalo else None,
+        desde=desde,
+        ate=ate,
         ordem=OPCOES_ORDEM[ordem],
     )
+
+
+def limites_do_intervalo(datas: tuple) -> tuple[Optional[datetime], Optional[datetime]]:
+    """Converte (dia inicial, dia final) em instantes UTC, contando dias completos na hora de Lisboa."""
+    if not datas:
+        return None, None
+    inicio, fim = datas[0], datas[-1]
+    if inicio > fim:
+        inicio, fim = fim, inicio
+    desde = datetime.combine(inicio, time.min, tzinfo=FUSO_LISBOA)
+    ate = datetime.combine(fim + timedelta(days=1), time.min, tzinfo=FUSO_LISBOA)
+    return desde, ate
+
+
+def desenhar_calendario() -> tuple:
+    """Calendário para escolher o dia inicial e o dia final. Devolve as datas escolhidas."""
+    hoje = datetime.now(FUSO_LISBOA).date()
+    if "f_datas" not in st.session_state:
+        st.session_state["f_datas"] = (hoje - timedelta(days=7), hoje)
+    escolha = st.date_input(
+        "Entre as datas",
+        key="f_datas",
+        format="DD/MM/YYYY",
+        max_value=hoje,
+        help="Escolha o primeiro e o último dia do intervalo. Para ver um só dia, use a mesma data nos dois campos.",
+    )
+    datas = tuple(escolha) if isinstance(escolha, (tuple, list)) else (escolha,)
+    if len(datas) == 1:
+        st.caption("Escolha a data final no calendário.")
+    return datas
 
 
 # ---------------------------------------------------------------------------
@@ -715,6 +752,7 @@ def desenhar_barra_lateral() -> dict:
 
         st.markdown("### Filtros")
         periodo = st.selectbox("Período", list(OPCOES_PERIODO), key="f_periodo")
+        datas = desenhar_calendario() if OPCOES_PERIODO[periodo] == "intervalo" else ()
         ordem = st.selectbox("Ordenar por", list(OPCOES_ORDEM), key="f_ordem")
 
         st.metric("Notícias recolhidas", total)
@@ -747,6 +785,7 @@ def desenhar_barra_lateral() -> dict:
     return {
         "texto": st.session_state.get("f_pesquisa", ""),
         "periodo": periodo,
+        "datas": datas,
         "ordem": ordem,
         "total_base": total,
     }
@@ -790,7 +829,7 @@ def main() -> None:
         return
 
     # Novos filtros voltam sempre à primeira página.
-    assinatura = (filtros["texto"], categorias, filtros["periodo"], filtros["ordem"])
+    assinatura = (filtros["texto"], categorias, filtros["periodo"], filtros["datas"], filtros["ordem"])
     if st.session_state.get("assinatura") != assinatura:
         st.session_state["assinatura"] = assinatura
         st.session_state["pagina"] = 1

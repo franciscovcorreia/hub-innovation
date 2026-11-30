@@ -2208,6 +2208,7 @@ def listar_noticias(
     fontes: Optional[list[str]] = None,
     categorias: Optional[list[str]] = None,
     desde: Any = None,
+    ate: Any = None,
     ordem: str = "recentes",
     incluir_nao_verificadas: bool = INCLUIR_NAO_VERIFICADAS,
     offset: int = 0,
@@ -2243,6 +2244,10 @@ def listar_noticias(
     if desde_iso:
         condicoes.append("COALESCE(data_publicacao, criado_em) >= ?")
         parametros.append(desde_iso)
+    ate_iso = _como_iso(ate)
+    if ate_iso:
+        condicoes.append("COALESCE(data_publicacao, criado_em) < ?")
+        parametros.append(ate_iso)
 
     ordenacao = ORDENACOES.get(ordem, ORDENACOES["recentes"])
     consulta = f"""
