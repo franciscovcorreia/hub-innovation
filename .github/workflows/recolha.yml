@@ -1,13 +1,13 @@
 name: Recolha de notícias
 
 on:
-  # Recolha às 12:00, 18:00 e 00:00 de Lisboa (a partir do meio-dia, de 6 em 6 horas, sem a das 06:00).
+  # Recolha às 13:30, 19:30 e 01:30 de Lisboa (de 6 em 6 horas, sem a das 07:30), escolhidas a partir das
+  # horas de publicação das notícias recolhidas.
   # O GitHub só aceita horas UTC: a primeira linha serve para a hora de inverno (Lisboa = UTC),
   # a segunda para a hora de verão (Lisboa = UTC+1). O passo «Confirmar o horário» deixa correr só a que corresponde.
-  # O minuto 7 evita a hora certa, em que o GitHub tem mais atrasos.
   schedule:
-    - cron: "7 12,18,0 * * *"    # hora de inverno
-    - cron: "7 11,17,23 * * *"   # hora de verão
+    - cron: "30 13,19,1 * * *"   # hora de inverno
+    - cron: "30 12,18,0 * * *"   # hora de verão
   workflow_dispatch:              # também pode ser corrida à mão no separador Actions
 
 permissions:
@@ -29,8 +29,8 @@ jobs:
         run: |
           desvio=$(TZ=Europe/Lisbon date +%z)
           correr=sim
-          if [ "$AGENDA" = "7 12,18,0 * * *" ] && [ "$desvio" != "+0000" ]; then correr=nao; fi
-          if [ "$AGENDA" = "7 11,17,23 * * *" ] && [ "$desvio" != "+0100" ]; then correr=nao; fi
+          if [ "$AGENDA" = "30 13,19,1 * * *" ] && [ "$desvio" != "+0000" ]; then correr=nao; fi
+          if [ "$AGENDA" = "30 12,18,0 * * *" ] && [ "$desvio" != "+0100" ]; then correr=nao; fi
           echo "Hora de Lisboa: $(TZ=Europe/Lisbon date '+%d/%m %H:%M') (UTC$desvio). Recolher: $correr"
           echo "correr=$correr" >> "$GITHUB_OUTPUT"
 
