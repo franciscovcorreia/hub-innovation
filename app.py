@@ -57,6 +57,7 @@ OPCOES_PERIODO = {
     "Últimos 30 dias": timedelta(days=30),
     "Intervalo de datas": "intervalo",
 }
+PERIODO_INTERVALO = "Intervalo de datas"
 OPCOES_ORDEM = {
     "Mais recentes": "recentes",
     "Mais antigas": "antigas",
@@ -88,8 +89,10 @@ ESTILO = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap');
 .block-container { padding-top: .4rem !important; padding-left: 2rem !important; padding-right: 2rem !important; max-width: none; }
-/* O cabeçalho ocupa toda a largura; o resto (categorias, notícias, paginação) mantém a largura de leitura de 1020 px, centrada */
-.block-container > [data-testid="stVerticalBlock"] > :not(:has(> .st-key-hub_cab)) { width: 100%; max-width: 1020px; margin-left: auto; margin-right: auto; }
+/* O cabeçalho ocupa toda a largura; o resto (categorias, notícias, paginação) mantém a largura de leitura de 1100 px,
+   alinhado à esquerda com o logótipo */
+.block-container > [data-testid="stVerticalBlock"] > :not(:has(> .st-key-hub_cab)) { width: 100%; max-width: 1100px; margin-left: 0; margin-right: auto; }
+.st-key-hub_aviso { padding: .7rem 1rem; border-radius: 10px; background: rgba(14,124,155,.08); border: 1px solid rgba(14,124,155,.25); }
 /* Cabeçalho do Streamlit transparente e sem ocupar espaço; só os botões (menu, barra lateral) ficam ativos */
 [data-testid="stHeader"] { background: transparent !important; pointer-events: none; }
 [data-testid="stHeader"] button { pointer-events: auto; }
@@ -100,8 +103,9 @@ ESTILO = """
 .hub-titulo { display: flex; align-items: center; gap: 1.1rem; }
 .hub-logo { height: 6.5rem; width: auto; flex: none; margin-right: 1.2rem !important; }
 .hub-info { font-size: .74rem; color: rgba(49,51,63,.6); margin: .5rem 0 .1rem; }
-/* Com a barra lateral fechada, o botão de a abrir fica à esquerda: o título desloca-se para não ficar por baixo */
-.stApp:has([data-testid="stExpandSidebarButton"]) .hub-titulo { margin-left: 2.7rem; }
+/* Com a barra lateral fechada, o botão de a abrir fica à esquerda: a página afasta-se para não ficar por baixo */
+@media (min-width: 641px) { .stApp:has([data-testid="stExpandSidebarButton"]) .block-container { padding-left: 4.2rem !important; } }
+@media (max-width: 640px) { .stApp:has([data-testid="stExpandSidebarButton"]) .hub-titulo { margin-left: 2.7rem; } }
 
 /* Menu da barra lateral com os símbolos habituais nas apps de telemóvel: ☰ para abrir e ✕ para fechar */
 [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"] button {
@@ -323,6 +327,7 @@ REGRAS_ESCURO = """
 %T% [data-testid="stToolbar"] button { background: rgba(29,34,45,.92); }
 %T% .hub-estado { color: rgba(226,230,238,.66); }
 %T% .st-key-hub_cab { border-bottom-color: rgba(255,255,255,.12); }
+%T% .st-key-hub_aviso { background: rgba(80,190,220,.1); border-color: rgba(80,190,220,.3); }
 %T% .rodape-nota { color: rgba(226,230,238,.62); }
 %T% .rodape-autor { color: rgba(226,230,238,.72); border-top-color: rgba(255,255,255,.16); }
 """
@@ -814,7 +819,9 @@ export default function (componente) {
 """
 
 try:
-    _calendario = st.components.v2.component("hub_calendario", css=CALENDARIO_CSS, js=CALENDARIO_JS)
+    from streamlit.components.v2 import component as _componente_v2
+
+    _calendario = _componente_v2("hub_calendario", css=CALENDARIO_CSS, js=CALENDARIO_JS)
 except Exception:  # versões do Streamlit sem componentes v2: fica só a escolha por campos
     _calendario = None
 
@@ -827,18 +834,55 @@ def _intervalo_do_calendario() -> None:
         intervalo = valor.get("intervalo")
     if intervalo and len(intervalo) == 2:
         st.session_state["f_datas"] = tuple(datetime.strptime(t, "%Y-%m-%d").date() for t in intervalo)
+        st.session_state["f_periodo"] = PERIODO_INTERVALO
+
+
+def _datas_escritas() -> None:
+    """Datas escritas nos campos: o período passa a «Intervalo de datas»."""
+    st.session_state["f_periodo"] = PERIODO_INTERVALO
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def primeira_data(versao: str):
+    """Dia da notícia mais antiga visível (para mostrar «Todo o período» no calendário)."""
+    try:
+        antiga = listar_noticias(DB_PATH, limite=1, ordem="antigas")
+        dt = para_hora_local(antiga[0]["data_ordem"]) if antiga else None
+        return dt.date() if dt else None
+    except Exception:
+        return None
+
+
+def datas_do_periodo(periodo: str) -> tuple:
+    """Intervalo de dias que corresponde a uma opção da gaveta «Período»."""
+    hoje = datetime.now(FUSO_LISBOA).date()
+    intervalo = OPCOES_PERIODO.get(periodo)
+    if intervalo is None:
+        inicio = primeira_data(str(obter_meta("ultima_actualizacao", DB_PATH))) or hoje - timedelta(days=30)
+        return (min(inicio, hoje), hoje)
+    if isinstance(intervalo, timedelta):
+        return ((datetime.now(FUSO_LISBOA) - intervalo).date(), hoje)
+    return st.session_state.get("f_datas") or (hoje - timedelta(days=7), hoje)
+
+
+def _periodo_mudou() -> None:
+    """Escolha na gaveta: o calendário passa a mostrar o intervalo correspondente."""
+    periodo = st.session_state.get("f_periodo")
+    if periodo and periodo != PERIODO_INTERVALO:
+        st.session_state["f_datas"] = datas_do_periodo(periodo)
 
 
 def desenhar_calendario() -> tuple:
     """Campos «de» e «até» e, logo abaixo, o calendário sempre aberto. Devolve as datas escolhidas."""
     hoje = datetime.now(FUSO_LISBOA).date()
     if "f_datas" not in st.session_state:
-        st.session_state["f_datas"] = (hoje - timedelta(days=7), hoje)
+        st.session_state["f_datas"] = datas_do_periodo(st.session_state.get("f_periodo", "Todo o período"))
     escolha = st.date_input(
         "Entre as datas",
         key="f_datas",
         format="DD/MM/YYYY",
         max_value=hoje,
+        on_change=_datas_escritas,
         help="Clique no calendário no primeiro e no último dia do intervalo, ou escreva as datas nos campos.",
     )
     datas = tuple(escolha) if isinstance(escolha, (tuple, list)) else (escolha,)
@@ -870,6 +914,10 @@ def desenhar_filtro_categorias() -> tuple:
     st.session_state["f_categorias"] = [c for c in (st.session_state.get("f_categorias") or []) if c in opcoes]
     escolhidas = st.pills("Categorias", opcoes, selection_mode="multi", key="f_categorias", label_visibility="collapsed")
     return tuple(escolhidas or ())
+
+
+def pedir_atualizacao() -> None:
+    st.session_state["pedir_atualizacao"] = True
 
 
 def atualizar_agora() -> None:
@@ -904,9 +952,8 @@ def desenhar_cabecalho() -> None:
         with st.container(key="hub_cab_dir", horizontal=True, horizontal_alignment="right", vertical_alignment="center",
                           gap="small", width="content"):
             st.markdown(estado, unsafe_allow_html=True, width="content")
-            if st.button("Atualizar", type="primary", key="btn_atualizar", help="Recolher agora as notícias das fontes"):
-                atualizar_agora()
-                st.rerun()
+            st.button("Atualizar", type="primary", key="btn_atualizar", help="Recolher agora as notícias das fontes",
+                      on_click=pedir_atualizacao)
 
 
 # ---------------------------------------------------------------------------
@@ -921,8 +968,10 @@ def desenhar_barra_lateral() -> dict:
         nomes = [f["nome"] for f in FONTES] + [n for n in contagens if n not in {f["nome"] for f in FONTES}]
 
         st.markdown("### Filtros")
-        periodo = st.selectbox("Período", list(OPCOES_PERIODO), key="f_periodo")
-        datas = desenhar_calendario() if OPCOES_PERIODO[periodo] == "intervalo" else ()
+        periodo = st.selectbox("Período", list(OPCOES_PERIODO), key="f_periodo", on_change=_periodo_mudou)
+        datas_escolhidas = desenhar_calendario()
+        periodo = st.session_state.get("f_periodo", periodo)
+        datas = datas_escolhidas if OPCOES_PERIODO[periodo] == "intervalo" else ()
         ordem = st.selectbox("Ordenar por", list(OPCOES_ORDEM), key="f_ordem")
 
         st.metric("Notícias recolhidas", total)
@@ -980,6 +1029,11 @@ def main() -> None:
             "if (t) t.scrollIntoView({block: 'start'});</script>"
         )
     desenhar_cabecalho()
+    if st.session_state.pop("pedir_atualizacao", False):
+        # O aviso de espera aparece por baixo do cabeçalho, para não desarrumar o título, a pesquisa e o botão.
+        with st.container(key="hub_aviso"):
+            atualizar_agora()
+        st.rerun()
     filtros = desenhar_barra_lateral()
     categorias = desenhar_filtro_categorias()
 
