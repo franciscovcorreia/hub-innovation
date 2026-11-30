@@ -26,6 +26,7 @@ from database_and_scraper import (
     DB_PATH,
     FONTES,
     FUSO_LISBOA,
+    ORDEM_CATEGORIAS,
     actualizar_base_dados,
     contar_por_fonte,
     criar_base_dados,
@@ -238,8 +239,19 @@ ESTILO = """
 .fonte-linha { font-size: .84rem; line-height: 1.5; margin-bottom: .45rem; }
 .fonte-linha small { opacity: .7; display: block; margin-left: 1.15rem; }
 .rodape { font-size: .8rem; opacity: .7; margin-top: 2rem; line-height: 1.6; }
-.st-key-btn_atualizar, .st-key-btn_atualizar [data-testid="stButton"], .st-key-btn_atualizar button { width: 100% !important; }
-.st-key-btn_atualizar button { font-weight: 650; }
+.st-key-btn_atualizar button { font-weight: 650; padding: .35rem 1.1rem; white-space: nowrap; }
+
+/* Cabeçalho: título à esquerda, pesquisa ao centro, estado e botão à direita */
+.st-key-hub_cab { padding: .2rem 0 .55rem; margin-bottom: .35rem; border-bottom: 1px solid rgba(49,51,63,.12); }
+.st-key-hub_cab .hub-titulo { margin: 0; white-space: nowrap; }
+.st-key-hub_cab [data-testid="stTextInput"] input { border-radius: 10px; padding: .6rem .9rem; }
+.hub-estado { font-size: .8rem; color: rgba(49,51,63,.62); white-space: nowrap; }
+.st-key-hub_cab { flex-wrap: wrap; row-gap: .5rem; }
+.st-key-hub_cab > [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) { flex: 1 1 13rem; min-width: 13rem; }
+@media (max-width: 640px) {
+  .st-key-hub_cab > [data-testid="stElementContainer"]:has([data-testid="stTextInput"]) { order: 3; flex-basis: 100%; }
+  .st-key-hub_cab_dir { margin-left: auto; }
+}
 .est-final { height: .6rem; }
 .rodape-nota { font-size: .75rem; color: #6b7280; line-height: 1.5; margin-top: 1.6rem; }
 .rodape-autor { font-family: "Schibsted Grotesk", "Source Sans Pro", sans-serif; font-size: .78rem; font-weight: 600;
@@ -288,6 +300,8 @@ REGRAS_ESCURO = """
 %T% [data-testid="stExpandSidebarButton"] { background: #1d222d; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
 %T% [data-testid="stExpandSidebarButton"]::before, %T% [data-testid="stSidebarCollapseButton"] button::before { background-color: #e8ebf1; }
 %T% [data-testid="stToolbar"] button { background: rgba(29,34,45,.92); }
+%T% .hub-estado { color: rgba(226,230,238,.66); }
+%T% .st-key-hub_cab { border-bottom-color: rgba(255,255,255,.12); }
 %T% .rodape-nota { color: rgba(226,230,238,.62); }
 %T% .rodape-autor { color: rgba(226,230,238,.72); border-top-color: rgba(255,255,255,.16); }
 """
@@ -693,8 +707,108 @@ def limites_do_intervalo(datas: tuple) -> tuple[Optional[datetime], Optional[dat
     return desde, ate
 
 
+CALENDARIO_CSS = """
+.cal { font-family: "Source Sans Pro", sans-serif; font-size: .82rem; color: var(--st-text-color, #31333F); user-select: none;
+       border: 1px solid rgba(128,128,128,.28); border-radius: 10px; padding: .55rem .5rem .45rem; margin-top: -.35rem; }
+.cal-cab { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: .35rem; }
+.cal-cab span { text-transform: capitalize; }
+.cal-cab button { border: 0; background: none; color: inherit; font-size: 1.05rem; width: 1.8rem; height: 1.8rem; border-radius: 6px; cursor: pointer; }
+.cal-cab button:hover:not(:disabled) { background: rgba(128,128,128,.16); }
+.cal-cab button:disabled { opacity: .3; cursor: default; }
+.cal-grelha { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+.cal-sem { font-size: .72rem; opacity: .6; padding: .15rem 0; }
+.cal-dia { border: 0; background: none; color: inherit; font: inherit; padding: .32rem 0; cursor: pointer; border-radius: 0; }
+.cal-dia:hover:not(:disabled) { outline: 1px solid #0E7C9B; outline-offset: -1px; border-radius: 6px; }
+.cal-dia.fora { opacity: .35; }
+.cal-dia:disabled { opacity: .25; cursor: default; }
+.cal-dia.meio { background: rgba(14,124,155,.14); }
+.cal-dia.ini, .cal-dia.fim { background: #0E7C9B; color: #fff; font-weight: 600; }
+.cal-dia.ini { border-radius: 6px 0 0 6px; } .cal-dia.fim { border-radius: 0 6px 6px 0; } .cal-dia.ini.fim { border-radius: 6px; }
+.cal-dia.hoje:not(.ini):not(.fim) { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.cal-nota { font-size: .72rem; opacity: .7; margin-top: .35rem; text-align: center; }
+"""
+
+# Corre no navegador: desenha o mês, navega entre meses e devolve o intervalo escolhido (dois cliques).
+CALENDARIO_JS = """
+export default function (componente) {
+  const { data, parentElement, setTriggerValue } = componente;
+  const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const SEMANA = ['S','T','Q','Q','S','S','D'];
+  const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const ler = (t) => { const [a, m, d] = t.split('-').map(Number); return new Date(a, m - 1, d); };
+  let raiz = parentElement.querySelector('.cal');
+  if (!raiz) { raiz = document.createElement('div'); raiz.className = 'cal'; parentElement.appendChild(raiz); }
+  const hoje = ler(data.hoje);
+  const ini = data.inicio ? ler(data.inicio) : null;
+  const fim = data.fim ? ler(data.fim) : null;
+  // O mês visível e o primeiro clique ficam guardados no elemento, para sobreviverem aos redesenhos.
+  const chave = (data.inicio || '') + '|' + (data.fim || '');
+  if (raiz._chave !== chave) {
+    raiz._chave = chave; raiz._pendente = null;
+    const base = fim || ini || hoje;
+    raiz._mes = new Date(base.getFullYear(), base.getMonth(), 1);
+  }
+  const desenhar = () => {
+    const mes = raiz._mes, pend = raiz._pendente;
+    const a = pend || ini, b = pend ? null : fim;
+    const primeiro = new Date(mes.getFullYear(), mes.getMonth(), 1);
+    const inicioGrelha = new Date(primeiro); inicioGrelha.setDate(1 - ((primeiro.getDay() + 6) % 7));
+    const ultimoMes = mes.getFullYear() === hoje.getFullYear() && mes.getMonth() === hoje.getMonth();
+    let h = '<div class="cal-cab"><button type="button" data-nav="-1" aria-label="Mês anterior">‹</button>'
+          + '<span>' + MESES[mes.getMonth()] + ' ' + mes.getFullYear() + '</span>'
+          + '<button type="button" data-nav="1" aria-label="Mês seguinte"' + (ultimoMes ? ' disabled' : '') + '>›</button></div>'
+          + '<div class="cal-grelha">' + SEMANA.map((x) => '<div class="cal-sem">' + x + '</div>').join('');
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(inicioGrelha); d.setDate(inicioGrelha.getDate() + i);
+      if (i === 35 && d.getMonth() !== mes.getMonth()) break;
+      const c = ['cal-dia'];
+      if (d.getMonth() !== mes.getMonth()) c.push('fora');
+      if (iso(d) === data.hoje) c.push('hoje');
+      if (a && iso(d) === iso(a)) c.push('ini');
+      if ((b && iso(d) === iso(b)) || (a && !b && iso(d) === iso(a))) c.push('fim');
+      if (a && b && d > a && d < b) c.push('meio');
+      h += '<button type="button" class="' + c.join(' ') + '" data-dia="' + iso(d) + '"' + (d > hoje ? ' disabled' : '') + '>' + d.getDate() + '</button>';
+    }
+    h += '</div><div class="cal-nota">' + (pend ? 'Escolha agora o último dia.' : 'Clique no primeiro e no último dia.') + '</div>';
+    raiz.innerHTML = h;
+  };
+  raiz.onclick = (e) => {
+    const nav = e.target.closest('[data-nav]');
+    if (nav && !nav.disabled) {
+      raiz._mes = new Date(raiz._mes.getFullYear(), raiz._mes.getMonth() + Number(nav.dataset.nav), 1);
+      desenhar(); return;
+    }
+    const dia = e.target.closest('[data-dia]');
+    if (!dia || dia.disabled) return;
+    const d = ler(dia.dataset.dia);
+    if (!raiz._pendente) { raiz._pendente = d; desenhar(); return; }
+    const p = raiz._pendente; raiz._pendente = null;
+    const [x, y] = p <= d ? [p, d] : [d, p];
+    setTriggerValue('intervalo', [iso(x), iso(y)]);
+    desenhar();
+  };
+  desenhar();
+}
+"""
+
+try:
+    _calendario = st.components.v2.component("hub_calendario", css=CALENDARIO_CSS, js=CALENDARIO_JS)
+except Exception:  # versões do Streamlit sem componentes v2: fica só a escolha por campos
+    _calendario = None
+
+
+def _intervalo_do_calendario() -> None:
+    """Passa o intervalo clicado no calendário para os campos de data (antes de estes serem desenhados)."""
+    valor = st.session_state.get("cal_datas")
+    intervalo = getattr(valor, "intervalo", None) if valor is not None else None
+    if intervalo is None and isinstance(valor, dict):
+        intervalo = valor.get("intervalo")
+    if intervalo and len(intervalo) == 2:
+        st.session_state["f_datas"] = tuple(datetime.strptime(t, "%Y-%m-%d").date() for t in intervalo)
+
+
 def desenhar_calendario() -> tuple:
-    """Calendário para escolher o dia inicial e o dia final. Devolve as datas escolhidas."""
+    """Campos «de» e «até» e, logo abaixo, o calendário sempre aberto. Devolve as datas escolhidas."""
     hoje = datetime.now(FUSO_LISBOA).date()
     if "f_datas" not in st.session_state:
         st.session_state["f_datas"] = (hoje - timedelta(days=7), hoje)
@@ -703,11 +817,21 @@ def desenhar_calendario() -> tuple:
         key="f_datas",
         format="DD/MM/YYYY",
         max_value=hoje,
-        help="Escolha o primeiro e o último dia do intervalo. Para ver um só dia, use a mesma data nos dois campos.",
+        help="Clique no calendário no primeiro e no último dia do intervalo, ou escreva as datas nos campos.",
     )
     datas = tuple(escolha) if isinstance(escolha, (tuple, list)) else (escolha,)
+    if _calendario is not None:
+        _calendario(
+            key="cal_datas",
+            data={
+                "hoje": hoje.isoformat(),
+                "inicio": datas[0].isoformat() if datas else None,
+                "fim": datas[-1].isoformat() if datas else None,
+            },
+            on_intervalo_change=_intervalo_do_calendario,
+        )
     if len(datas) == 1:
-        st.caption("Escolha a data final no calendário.")
+        st.caption("Escolha a data final.")
     return datas
 
 
@@ -716,15 +840,75 @@ def desenhar_calendario() -> tuple:
 # ---------------------------------------------------------------------------
 
 
-def desenhar_filtro_categorias() -> tuple:
-    """Categorias como etiquetas selecionáveis (uma ou várias). Devolve as escolhidas."""
-    existentes = {c["categoria"] for c in listar_categorias(DB_PATH)}
-    # Só mostrar categorias que tenham pelo menos uma notícia visível; respeitar a ordem preferida.
-    opcoes = [c for c in ORDEM_FILTRO_TOPO if c in existentes] + [c for c in existentes if c not in ORDEM_FILTRO_TOPO]
-    # Se uma categoria deixar de existir (ex.: após uma atualização), a escolha anterior é descartada.
-    st.session_state["f_categorias"] = [c for c in st.session_state.get("f_categorias", []) if c in opcoes]
-    escolhidas = st.pills("Categorias", opcoes, selection_mode="multi", key="f_categorias", label_visibility="collapsed")
-    return tuple(escolhidas or ())
+TUDO = "Tudo"
+
+
+def _ajustar_categorias() -> None:
+    """«Tudo» e as categorias excluem-se: escolher «Tudo» limpa as outras; escolher uma categoria retira «Tudo»."""
+    atual = list(st.session_state.get("f_categorias") or [])
+    anterior = st.session_state.get("_cat_anterior", [TUDO])
+    if not atual or (TUDO in atual and TUDO not in anterior):
+        atual = [TUDO]
+    elif TUDO in atual and len(atual) > 1:
+        atual = [c for c in atual if c != TUDO]
+    st.session_state["f_categorias"] = atual
+    st.session_state["_cat_anterior"] = atual
+
+
+def desenhar_filtro_categorias(filtros: dict) -> tuple:
+    """Todas as categorias como etiquetas selecionáveis (uma ou várias). O número de cada uma respeita a pesquisa e o período."""
+    existentes = [c["categoria"] for c in listar_categorias(DB_PATH)]
+    todas = list(dict.fromkeys(ORDEM_FILTRO_TOPO + list(ORDEM_CATEGORIAS) + existentes))
+    try:
+        no_periodo = procurar_noticias(filtros["texto"], (), filtros["periodo"], filtros["datas"], filtros["ordem"],
+                                       versao=str(obter_meta("ultima_actualizacao", DB_PATH)))
+    except Exception:
+        no_periodo = []
+    contagem: dict[str, int] = {}
+    for n in no_periodo:
+        for nome in set(t for t in (n.get("topicos") or "").split("|") if t) or {n.get("categoria") or "Outras"}:
+            contagem[nome] = contagem.get(nome, 0) + 1
+    total = len(no_periodo)
+    opcoes = [TUDO] + todas
+    # Se uma categoria deixar de existir, a escolha anterior é descartada.
+    escolha = [c for c in (st.session_state.get("f_categorias") or []) if c in opcoes] or [TUDO]
+    st.session_state["f_categorias"] = escolha
+    st.session_state.setdefault("_cat_anterior", escolha)
+    rotulo = lambda c: f"{c} · {total if c == TUDO else contagem.get(c, 0)}"
+    escolhidas = st.pills("Categorias", opcoes, selection_mode="multi", key="f_categorias", format_func=rotulo,
+                          label_visibility="collapsed", on_change=_ajustar_categorias)
+    return tuple(c for c in (escolhidas or ()) if c != TUDO)
+
+
+def atualizar_agora() -> None:
+    with st.spinner("A recolher notícias e a verificar o acesso a cada artigo. Pode demorar cerca de um minuto."):
+        try:
+            st.session_state["resultado_atualizacao"] = ("ok", actualizar_base_dados(DB_PATH))
+        except Exception as exc:
+            st.session_state["resultado_atualizacao"] = ("erro", str(exc))
+    st.session_state["pagina"] = 1
+
+
+def desenhar_cabecalho() -> None:
+    """Logótipo e título à esquerda, pesquisa ao centro, estado e botão «Atualizar» à direita."""
+    with st.container(key="hub_cab", horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f'<h1 class="hub-titulo">{logo_html()}<span>Hub de Inovação</span></h1>', unsafe_allow_html=True,
+                    width="content")
+        st.text_input("Pesquisar", key="f_pesquisa", placeholder="🔎 Pesquisar notícias (ex.: 5G, satélite)",
+                      label_visibility="collapsed", width="stretch")
+        ultima = para_hora_local(obter_meta("ultima_actualizacao", DB_PATH))
+        if ultima:
+            relativo = tempo_relativo(ultima)
+            texto = f"Atualizado {relativo}" if relativo else f"Atualizado a {ultima:%d/%m/%Y}"
+            estado = f'<div class="hub-estado" title="Última atualização: {ultima:%d/%m/%Y às %H:%M}">{texto}</div>'
+        else:
+            estado = '<div class="hub-estado">Ainda sem atualização</div>'
+        with st.container(key="hub_cab_dir", horizontal=True, horizontal_alignment="right", vertical_alignment="center",
+                          gap="small", width="content"):
+            st.markdown(estado, unsafe_allow_html=True, width="content")
+            if st.button("Atualizar", type="primary", key="btn_atualizar", help="Recolher agora as notícias das fontes"):
+                atualizar_agora()
+                st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -734,18 +918,6 @@ def desenhar_filtro_categorias() -> tuple:
 
 def desenhar_barra_lateral() -> dict:
     with st.sidebar:
-        if st.button("🔄 Atualizar Hub", type="primary", key="btn_atualizar"):
-            with st.spinner("A recolher notícias e a verificar o acesso a cada artigo. Pode demorar cerca de um minuto."):
-                try:
-                    st.session_state["resultado_atualizacao"] = ("ok", actualizar_base_dados(DB_PATH))
-                except Exception as exc:
-                    st.session_state["resultado_atualizacao"] = ("erro", str(exc))
-            st.session_state["pagina"] = 1
-            st.rerun()
-
-        ultima = para_hora_local(obter_meta("ultima_actualizacao", DB_PATH))
-        st.caption(f"Última atualização: {ultima:%d/%m/%Y às %H:%M}" if ultima else "Ainda sem atualização.")
-
         contagens = {item["fonte"]: item["total"] for item in contar_por_fonte(DB_PATH)}
         total = sum(contagens.values())
         nomes = [f["nome"] for f in FONTES] + [n for n in contagens if n not in {f["nome"] for f in FONTES}]
@@ -809,12 +981,9 @@ def main() -> None:
             "<script>const t = window.parent.document.querySelector('.hub-titulo');"
             "if (t) t.scrollIntoView({block: 'start'});</script>"
         )
-    st.markdown(f'<h1 class="hub-titulo">{logo_html()}<span>Hub de Inovação</span></h1>', unsafe_allow_html=True)
-
-    st.text_input("Pesquisar", key="f_pesquisa", placeholder="🔎 Pesquisar no título e no resumo (ex.: 5G, operador, licença, satélite)",
-                  label_visibility="collapsed")
-    categorias = desenhar_filtro_categorias()
+    desenhar_cabecalho()
     filtros = desenhar_barra_lateral()
+    categorias = desenhar_filtro_categorias(filtros)
 
     resultado = st.session_state.pop("resultado_atualizacao", None)
     if resultado:
@@ -825,7 +994,7 @@ def main() -> None:
             st.error("Não foi possível obter notícias de nenhuma fonte. Verifique a ligação à Internet e o painel «Estado das fontes» na barra lateral.")
 
     if filtros["total_base"] == 0:
-        st.info("A base de dados está vazia. Clique em «🔄 Atualizar Hub» na barra lateral para recolher as notícias das fontes.")
+        st.info("A base de dados está vazia. Clique em «Atualizar» no topo da página para recolher as notícias das fontes.")
         return
 
     # Novos filtros voltam sempre à primeira página.
