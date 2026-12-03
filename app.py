@@ -256,7 +256,9 @@ ESTILO = """
 .st-key-hub_cab [data-testid="stTextInput"] input { border-radius: 10px; padding: .6rem .9rem; }
 .hub-estado { font-size: .8rem; color: rgba(49,51,63,.62); white-space: nowrap; }
 .st-key-hub_cab { flex-wrap: wrap; row-gap: .6rem; container-type: inline-size; container-name: hubcab; }
-.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; }
+/* A pesquisa fica a meia distância, em altura, entre o título e a linha «Atualizado». Os valores foram medidos:
+   o rótulo oculto do campo desloca o centro visível ~0,5 px por cada 1 px de margem acrescentada. */
+.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; margin-top: 10px; }
 .st-key-hub_cab_dir { flex-wrap: nowrap; }
 .st-key-hub_cab .hub-titulo { width: max-content; max-width: 100%; }
 /* Ícone de ligação que o Streamlit junta aos títulos: ocupa espaço entre o título e a pesquisa */
@@ -269,10 +271,12 @@ ESTILO = """
 @container hubcab (max-width: 1120px) {
   .st-key-hub_cab_dir { flex-direction: column-reverse; align-items: flex-end !important; gap: .2rem !important; }
   .st-key-hub_cab_dir .hub-estado { font-size: .74rem; }
+  /* Com a hora por baixo do botão, a pesquisa desce um pouco: fica a meia distância entre o título e a hora */
+  .st-key-hub_cab > .st-key-f_pesquisa { margin-top: 32px; }
 }
 /* Largura reduzida (portáteis pequenos, tablets): título e botão na primeira linha, pesquisa na segunda */
 @container hubcab (max-width: 880px) {
-  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; max-width: none; }
+  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; max-width: none; margin-top: 0; }
 }
 /* Telemóveis: título, depois a pesquisa, depois a hora (à esquerda) e o botão (à direita) */
 @container hubcab (max-width: 760px) {

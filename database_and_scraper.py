@@ -56,10 +56,10 @@ except Exception:  # sem base de dados de fusos horários (ex.: Windows sem tzda
 
 logger = logging.getLogger(__name__)
 
-# Horas (de Lisboa) a que as notícias são recolhidas, de 6 em 6 horas, sem recolha de manhã cedo.
-# Escolhidas a partir das horas de publicação das notícias recolhidas (mais publicações entre as 10h e as 12h
-# e entre as 17h e as 18h). O mesmo horário está em .github/workflows/recolha.yml.
-HORAS_RECOLHA = ((1, 30), (13, 30), (19, 30))
+# Horas (de Lisboa) a que as notícias são recolhidas, de 6 em 6 horas. Escolhidas a partir das horas de
+# publicação das notícias recolhidas (mais publicações entre as 10h e as 12h e entre as 17h e as 18h).
+# O mesmo horário está em .github/workflows/recolha.yml.
+HORAS_RECOLHA = ((1, 30), (7, 30), (13, 30), (19, 30))
 
 
 def ultimo_horario_recolha(agora: Optional[datetime] = None) -> datetime:

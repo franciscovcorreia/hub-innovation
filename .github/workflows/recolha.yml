@@ -1,14 +1,18 @@
 name: Recolha de notícias
 
 on:
-  # Recolha às 13:30, 19:30 e 01:30 de Lisboa (de 6 em 6 horas, sem a das 07:30), escolhidas a partir das
-  # horas de publicação das notícias recolhidas.
-  # O GitHub só aceita horas UTC: a primeira linha serve para a hora de inverno (Lisboa = UTC),
-  # a segunda para a hora de verão (Lisboa = UTC+1). O passo «Confirmar o horário» deixa correr só a que corresponde.
+  # Corre todas as horas; o passo «Confirmar a hora» só deixa avançar nas 4 horas de Lisboa escolhidas
+  # (01:30, 07:30, 13:30 e 19:30, de 6 em 6 horas), calculadas em cada execução a partir do fuso de Lisboa,
+  # por isso ajustam-se sozinhas à hora de verão, sem precisar de dois horários diferentes.
+  # As horas foram escolhidas a partir das horas de publicação das notícias recolhidas (mais notícias
+  # publicadas entre as 10h e as 12h e entre as 17h e as 18h).
+  #
+  # NOTA: o GitHub pode atrasar bastante os agendamentos («schedule») de repositórios públicos com pouca
+  # atividade, por vezes várias horas. Corre-se de hora a hora (em vez de só 4 vezes por dia) para dar
+  # mais hipóteses ao GitHub de cumprir uma delas perto da hora certa; mesmo assim pode haver atraso.
   schedule:
-    - cron: "30 13,19,1 * * *"   # hora de inverno
-    - cron: "30 12,18,0 * * *"   # hora de verão
-  workflow_dispatch:              # também pode ser corrida à mão no separador Actions
+    - cron: "30 * * * *"
+  workflow_dispatch:   # também pode ser corrida à mão no separador Actions
 
 permissions:
   contents: write
@@ -22,17 +26,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Confirmar o horário (inverno ou verão)
+      - name: Confirmar a hora (recolhe só às 01:30, 07:30, 13:30 e 19:30 de Lisboa)
         id: horario
-        env:
-          AGENDA: ${{ github.event.schedule }}
         run: |
-          desvio=$(TZ=Europe/Lisbon date +%z)
-          correr=sim
-          if [ "$AGENDA" = "30 13,19,1 * * *" ] && [ "$desvio" != "+0000" ]; then correr=nao; fi
-          if [ "$AGENDA" = "30 12,18,0 * * *" ] && [ "$desvio" != "+0100" ]; then correr=nao; fi
-          echo "Hora de Lisboa: $(TZ=Europe/Lisbon date '+%d/%m %H:%M') (UTC$desvio). Recolher: $correr"
+          hora=$(TZ=Europe/Lisbon date +%H)
+          correr=nao
+          case "$hora" in 01|07|13|19) correr=sim ;; esac
+          echo "Hora de Lisboa: $(TZ=Europe/Lisbon date '+%d/%m %H:%M'). Recolher: $correr"
           echo "correr=$correr" >> "$GITHUB_OUTPUT"
+
+      - name: Visitar a aplicação no Streamlit Cloud (evitar que adormeça por falta de visitas)
+        continue-on-error: true
+        run: |
+          curl --max-time 25 --silent --show-error --output /dev/null "https://app-innovation-pt.streamlit.app" \
+            && echo "Aplicação contactada." || echo "Não foi possível contactar a aplicação (ignorado)."
 
       - uses: actions/checkout@v5
         if: steps.horario.outputs.correr == 'sim'
