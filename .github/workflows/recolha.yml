@@ -1,17 +1,12 @@
 name: Recolha de notícias
 
 on:
-  # Corre todas as horas; o passo «Confirmar a hora» só deixa avançar nas 4 horas de Lisboa escolhidas
-  # (01:30, 07:30, 13:30 e 19:30, de 6 em 6 horas), calculadas em cada execução a partir do fuso de Lisboa,
-  # por isso ajustam-se sozinhas à hora de verão, sem precisar de dois horários diferentes.
-  # As horas foram escolhidas a partir das horas de publicação das notícias recolhidas (mais notícias
-  # publicadas entre as 10h e as 12h e entre as 17h e as 18h).
-  #
-  # NOTA: o GitHub pode atrasar bastante os agendamentos («schedule») de repositórios públicos com pouca
-  # atividade, por vezes várias horas. Corre-se de hora a hora (em vez de só 4 vezes por dia) para dar
-  # mais hipóteses ao GitHub de cumprir uma delas perto da hora certa; mesmo assim pode haver atraso.
+  # Recolha 4 vezes por dia, de 6 em 6 horas: 01:30, 07:30, 13:30 e 19:30 (hora UTC, igual à de Lisboa no
+  # inverno; no verão corresponde às 02:30, 08:30, 14:30 e 20:30 de Lisboa).
+  # O GitHub costuma atrasar estes agendamentos (por vezes mais de uma hora). Por isso cada execução recolhe
+  # sempre, a qualquer hora a que chegue, sem verificar a hora: assim nenhuma recolha é perdida.
   schedule:
-    - cron: "30 * * * *"
+    - cron: "30 1,7,13,19 * * *"
   workflow_dispatch:   # também pode ser corrida à mão no separador Actions
 
 permissions:
@@ -26,15 +21,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Confirmar a hora (recolhe só às 01:30, 07:30, 13:30 e 19:30 de Lisboa)
-        id: horario
-        run: |
-          hora=$(TZ=Europe/Lisbon date +%H)
-          correr=nao
-          case "$hora" in 01|07|13|19) correr=sim ;; esac
-          echo "Hora de Lisboa: $(TZ=Europe/Lisbon date '+%d/%m %H:%M'). Recolher: $correr"
-          echo "correr=$correr" >> "$GITHUB_OUTPUT"
-
       - name: Visitar a aplicação no Streamlit Cloud (evitar que adormeça por falta de visitas)
         continue-on-error: true
         run: |
@@ -42,24 +28,19 @@ jobs:
             && echo "Aplicação contactada." || echo "Não foi possível contactar a aplicação (ignorado)."
 
       - uses: actions/checkout@v5
-        if: steps.horario.outputs.correr == 'sim'
 
       - uses: actions/setup-python@v6
-        if: steps.horario.outputs.correr == 'sim'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Instalar dependências
-        if: steps.horario.outputs.correr == 'sim'
         run: pip install -r requirements.txt
 
       - name: Recolher notícias
-        if: steps.horario.outputs.correr == 'sim'
         run: python database_and_scraper.py
 
       - name: Fechar a base de dados (sem ficheiros temporários)
-        if: steps.horario.outputs.correr == 'sim'
         run: |
           python - <<'PY'
           import sqlite3
@@ -70,7 +51,6 @@ jobs:
           rm -f noticias_hub.db-wal noticias_hub.db-shm
 
       - name: Guardar no repositório (só se mudou)
-        if: steps.horario.outputs.correr == 'sim'
         run: |
           git config user.name "hub-recolha"
           git config user.email "hub-recolha@users.noreply.github.com"

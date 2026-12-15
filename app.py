@@ -258,7 +258,7 @@ ESTILO = """
 .st-key-hub_cab { flex-wrap: wrap; row-gap: .6rem; container-type: inline-size; container-name: hubcab; }
 /* A pesquisa fica a meia distância, em altura, entre o título e a linha «Atualizado». Os valores foram medidos:
    o rótulo oculto do campo desloca o centro visível ~0,5 px por cada 1 px de margem acrescentada. */
-.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; margin-top: 10px; }
+.st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; margin: 10px auto 0 auto; }
 .st-key-hub_cab_dir { flex-wrap: nowrap; }
 .st-key-hub_cab .hub-titulo { width: max-content; max-width: 100%; }
 /* Ícone de ligação que o Streamlit junta aos títulos: ocupa espaço entre o título e a pesquisa */
@@ -266,17 +266,19 @@ ESTILO = """
 .st-key-hub_cab_dir [data-testid="stMarkdown"], .st-key-hub_cab_dir [data-testid="stMarkdownContainer"] { height: auto !important; margin: 0 !important; }
 .st-key-hub_cab_dir .hub-estado { line-height: 1.3; margin: 0; }
 /* O grupo da direita (hora e botão) é envolvido pelo Streamlit num stLayoutWrapper: é esse o elemento que se posiciona */
-.st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { margin-left: auto; }
+/* Margens automáticas dos dois lados da pesquisa: fica centrada, na horizontal, entre o título e a hora */
+.st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { margin-left: 0; }
 /* Largura média (portáteis com a barra lateral aberta): a hora passa para baixo do botão, a pesquisa ganha espaço */
 @container hubcab (max-width: 1120px) {
   .st-key-hub_cab_dir { flex-direction: column-reverse; align-items: flex-end !important; gap: .2rem !important; }
   .st-key-hub_cab_dir .hub-estado { font-size: .74rem; }
   /* Com a hora por baixo do botão, a pesquisa desce um pouco: fica a meia distância entre o título e a hora */
-  .st-key-hub_cab > .st-key-f_pesquisa { margin-top: 32px; }
+  .st-key-hub_cab > .st-key-f_pesquisa { margin-top: 32px; margin-bottom: 0; }
 }
 /* Largura reduzida (portáteis pequenos, tablets): título e botão na primeira linha, pesquisa na segunda */
 @container hubcab (max-width: 880px) {
-  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; max-width: none; margin-top: 0; }
+  .st-key-hub_cab > .st-key-f_pesquisa { order: 2; flex-basis: 100%; min-width: 0; max-width: none; margin: 0; }
+  .st-key-hub_cab > [data-testid="stLayoutWrapper"]:has(.st-key-hub_cab_dir) { margin-left: auto; }
 }
 /* Telemóveis: título, depois a pesquisa, depois a hora (à esquerda) e o botão (à direita) */
 @container hubcab (max-width: 760px) {
