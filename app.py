@@ -1102,7 +1102,7 @@ def main() -> None:
         "Os títulos e as ligações são os publicados pelas fontes. "
         "Ferramenta de acompanhamento informativo, sem carácter oficial."
         "</div>"
-        '<div class="rodape-autor">Autor: FVC, nov.2026</div>',
+        '<div class="rodape-autor">Autor: FVC · dez. 2026</div>',
         unsafe_allow_html=True,
     )
     executar_script(SCRIPT_COPIAR)
