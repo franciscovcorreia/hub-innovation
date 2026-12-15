@@ -1031,9 +1031,6 @@ def desenhar_barra_lateral() -> dict:
 def main() -> None:
     st.markdown(ESTILO, unsafe_allow_html=True)
     preparar_base_dados()
-    em_falta = base_desatualizada()
-    if em_falta:
-        atualizacao_automatica(em_falta)
     preencher_imagens_em_segundo_plano()
 
     if st.session_state.pop("subir_ao_topo", False):
@@ -1102,7 +1099,7 @@ def main() -> None:
         "Os títulos e as ligações são os publicados pelas fontes. "
         "Ferramenta de acompanhamento informativo, sem carácter oficial."
         "</div>"
-        '<div class="rodape-autor">Autor: FVC, nov.2026</div>',
+        '<div class="rodape-autor">Autor: FVC, dez.2026</div>',
         unsafe_allow_html=True,
     )
     executar_script(SCRIPT_COPIAR)
