@@ -1031,8 +1031,9 @@ def desenhar_barra_lateral() -> dict:
 def main() -> None:
     st.markdown(ESTILO, unsafe_allow_html=True)
     preparar_base_dados()
-    # Sem recolha ao abrir a página: as 4 recolhas diárias do GitHub mantêm a base em dia,
-    # e o botão «Atualizar» continua disponível para quem quiser recolher na hora.
+    em_falta = base_desatualizada()
+    if em_falta:
+        atualizacao_automatica(em_falta)
     preencher_imagens_em_segundo_plano()
 
     if st.session_state.pop("subir_ao_topo", False):
