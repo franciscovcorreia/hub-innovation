@@ -257,6 +257,12 @@ ESTILO = """
 .st-key-hub_cab [data-testid="stTextInput"] input { border-radius: 10px; padding: .6rem .9rem; }
 .hub-estado { font-size: .8rem; color: rgba(49,51,63,.62); white-space: nowrap; }
 .st-key-hub_cab { flex-wrap: wrap; row-gap: .6rem; container-type: inline-size; container-name: hubcab; }
+/* Linha central comum: cada elemento (logótipo, título, pesquisa, hora, botão) fica centrado na mesma linha horizontal,
+   independentemente da altura de cada um. As margens e os espaços dos invólucros do Streamlit não entram no cálculo. */
+.st-key-hub_cab, .st-key-hub_cab_dir { align-items: center !important; }
+.st-key-hub_cab > *, .st-key-hub_cab_dir > * { align-self: center !important; }
+.st-key-hub_cab > [data-testid="stLayoutWrapper"], .st-key-hub_cab_dir > [data-testid="stLayoutWrapper"],
+.st-key-hub_cab [data-testid="stElementContainer"], .st-key-hub_cab_dir [data-testid="stElementContainer"] { margin-top: 0 !important; margin-bottom: 0 !important; }
 /* A pesquisa fica a meia distância, em altura, entre o título e a linha «Atualizado». Os valores foram medidos:
    o rótulo oculto do campo desloca o centro visível ~0,5 px por cada 1 px de margem acrescentada. */
 .st-key-hub_cab > .st-key-f_pesquisa { flex: 1 1 14rem; min-width: 14rem; max-width: 36rem; margin: 0 auto; }
